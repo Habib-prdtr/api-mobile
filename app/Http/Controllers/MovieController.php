@@ -6,10 +6,11 @@ use App\Models\Movie;
 use Illuminate\Http\Request;
 use App\Http\Controllers\Controller;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\Log;
+
 
 class MovieController extends Controller
 {
-    // 🔹 GET - list movie (mobile)
     public function index()
     {
         return response()->json([
@@ -18,7 +19,6 @@ class MovieController extends Controller
         ], 200);
     }
 
-    // 🔹 GET - detail movie (mobile)
     public function show($id)
     {
         $movie = Movie::find($id);
@@ -36,9 +36,10 @@ class MovieController extends Controller
         ], 200);
     }
 
-    // 🔹 POST - create movie (POSTMAN)
     public function store(Request $request)
     {
+        Log::info($request->all());
+
         $request->validate([
             'title' => 'required|string',
             'overview' => 'required|string',
@@ -46,29 +47,49 @@ class MovieController extends Controller
             'rating' => 'nullable|numeric|min:0|max:10',
             'genre' => 'nullable|string',
             'release_date' => 'nullable|date',
+            'video' => 'nullable|file|mimetypes:video/mp4,video/webm,video/ogg|max:51200'
         ]);
 
-        // simpan file poster
-        $path = $request->file('poster')->store('movies', 'public');
+
+        // simpan poster ke public/movies
+        $fileName = time() . '_' . $request->file('poster')->getClientOriginalName();
+
+        $request->file('poster')->move(
+            public_path('movies'),
+            $fileName
+        );
+
+        $videoPath = null;
+
+        if ($request->hasFile('video')) {
+            $videoName = time() . '_' . $request->file('video')->getClientOriginalName();
+
+            $request->file('video')->move(
+                public_path('movies/videos'),
+                $videoName
+            );
+
+            $videoPath = 'movies/videos/' . $videoName;
+        }
+
 
         $movie = Movie::create([
             'title' => $request->title,
             'overview' => $request->overview,
-            'poster_url' => asset('storage/'.$path),
+            'poster_url' => 'movies/' . $fileName,
             'rating' => $request->rating ?? 0,
             'genre' => $request->genre,
             'release_date' => $request->release_date,
+            'video_url' => $videoPath,
         ]);
 
         return response()->json([
             'success' => true,
-            'message' => 'Movie created',
+            'message' => 'Movie berhasil ditambahkan',
             'data' => $movie
         ], 201);
     }
 
-
-    // 🔹 PUT - update movie (POSTMAN)
     public function update(Request $request, $id)
     {
         $movie = Movie::find($id);
@@ -87,6 +108,7 @@ class MovieController extends Controller
             'rating' => 'nullable|numeric|min:0|max:10',
             'genre' => 'nullable|string',
             'release_date' => 'nullable|date',
+            'video' => 'nullable|file|mimetypes:video/mp4,video/webm,video/ogg|max:51200'
         ]);
 
         $data = $request->only([
@@ -94,33 +116,51 @@ class MovieController extends Controller
             'overview',
             'rating',
             'genre',
-            'release_date'
+            'release_date',
         ]);
 
-        // kalau upload poster baru
+        // jika upload poster baru
         if ($request->hasFile('poster')) {
 
             // hapus poster lama
-            if ($movie->poster_url) {
-                $oldPath = str_replace(asset('storage').'/', '', $movie->poster_url);
-                Storage::disk('public')->delete($oldPath);
+            if ($movie->poster_url && file_exists(public_path($movie->poster_url))) {
+                unlink(public_path($movie->poster_url));
             }
 
             // simpan poster baru
-            $path = $request->file('poster')->store('movies', 'public');
-            $data['poster_url'] = asset('storage/'.$path);
+            $fileName = time() . '_' . $request->file('poster')->getClientOriginalName();
+            $request->file('poster')->move(
+                public_path('movies'),
+                $fileName
+            );
+
+            $data['poster_url'] = 'movies/' . $fileName;
+        }
+
+        if ($request->hasFile('video')) {
+
+            if ($movie->video_url && file_exists(public_path($movie->video_url))) {
+                unlink(public_path($movie->video_url));
+            }
+
+            $videoName = time() . '_' . $request->file('video')->getClientOriginalName();
+            $request->file('video')->move(
+                public_path('movies/videos'),
+                $videoName
+            );
+
+            $data['video_url'] = 'movies/videos/' . $videoName;
         }
 
         $movie->update($data);
 
         return response()->json([
             'success' => true,
-            'message' => 'Movie updated',
+            'message' => 'Movie berhasil diperbarui',
             'data' => $movie
         ], 200);
     }
 
-    // 🔹 DELETE - delete movie (POSTMAN)
     public function destroy($id)
     {
         $movie = Movie::find($id);
@@ -128,15 +168,21 @@ class MovieController extends Controller
         if (!$movie) {
             return response()->json([
                 'success' => false,
-                'message' => 'Movie not found'
+                'message' => 'Movie tidak ditemukan'
             ], 404);
+        }
+
+        // hapus poster
+        if ($movie->poster_url && file_exists(public_path($movie->poster_url))) {
+            unlink(public_path($movie->poster_url));
         }
 
         $movie->delete();
 
         return response()->json([
             'success' => true,
-            'message' => 'Movie deleted'
+            'message' => 'Movie berhasil dihapus'
         ], 200);
     }
+
 }

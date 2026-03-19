@@ -13,6 +13,12 @@ class Movie extends Model
         'backdrop_url',
         'release_date',
         'rating',
-        'genre'
+        'genre',
+        'video_url'
+    ];
+
+    protected $hidden = [
+        'created_at',
+        'updated_at',
     ];
 }
